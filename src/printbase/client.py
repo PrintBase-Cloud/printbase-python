@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -19,6 +20,11 @@ SERVER_GLOBAL = "https://api.printbase.cloud"
 SERVER_CN = "https://cn.api.printbase.cloud"
 
 _USER_AGENT = f"printbase-python/{__version__}"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 class PrintBase:
@@ -42,7 +48,8 @@ class PrintBase:
     # HTTP plumbing
     # ------------------------------------------------------------------ #
 
-    def _request(self, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Any:
+    def _request(self, method: str, path: str, body: Optional[Dict[str, Any]] = None,
+                 idempotency_key: Optional[str] = None) -> Any:
         url = self.server + path
         data: Optional[bytes] = None
         headers = {
@@ -50,12 +57,16 @@ class PrintBase:
             "User-Agent": _USER_AGENT,
             "Accept": "application/json",
         }
+        if idempotency_key is not None:
+            if not isinstance(idempotency_key, str) or not re.fullmatch(r"[!-~]{1,128}", idempotency_key):
+                raise ValidationError("Invalid idempotency_key")
+            headers["Idempotency-Key"] = idempotency_key
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with urllib.request.build_opener(_NoRedirect).open(req, timeout=self.timeout) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as exc:
             raise self._api_error(exc) from None
@@ -115,6 +126,7 @@ class PrintBase:
         content_url: Optional[str] = None,
         copies: Optional[int] = None,
         options: Optional[Dict[str, Any]] = None,
+        idempotency_key: Optional[str] = None,
     ) -> PrintJob:
         """Create a print job. POST /v1/print-jobs
 
@@ -151,7 +163,7 @@ class PrintBase:
         if options is not None:
             body["options"] = options
 
-        data = self._request("POST", "/v1/print-jobs", body)
+        data = self._request("POST", "/v1/print-jobs", body, idempotency_key)
         return PrintJob.from_dict(data or {})
 
     def list_print_jobs(self) -> List[PrintJob]:

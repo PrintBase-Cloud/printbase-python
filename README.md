@@ -10,6 +10,12 @@ pip install printbase
 
 Requires Python 3.9+. Zero runtime dependencies.
 
+## Safe retries
+
+Set `idempotency_key` when creating a job. Assign one key per intended print (1–128 printable ASCII characters without spaces). After a timeout, retry with the same key and payload. A changed payload may return HTTP 409. Use a fresh key for an intentional reprint.
+
+[Run the examples](https://github.com/PrintBase-Cloud/printbase-examples) · [Print job API](https://www.printbase.cloud/docs/api/print-jobs-api)
+
 ## Quickstart
 
 ```python

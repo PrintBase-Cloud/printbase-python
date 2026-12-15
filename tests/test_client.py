@@ -115,9 +115,10 @@ class TestCreatePrintJob(ClientTestCase):
         zpl = b"^XA^FDhello^FS^XZ"
         self.server.responses.append((200, {"id": "job_1", "status": "queued"}))
         job = self.client.create_print_job(
-            printer_code=42, content_type="raw", content=zpl
+            printer_code=42, content_type="raw", content=zpl, idempotency_key="label-42"
         )
         req = self.server.requests[0]
+        self.assertEqual(req.headers.get("Idempotency-Key"), "label-42")
         self.assertEqual(req.method, "POST")
         self.assertEqual(req.path, "/v1/print-jobs")
         self.assertEqual(req.headers.get("Content-Type"), "application/json")
